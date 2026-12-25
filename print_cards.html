@@ -1,0 +1,216 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>VAULT-TEC: Печать карточек (188 шт. на А4)</title>
+<script src="cards.js"></script>
+<style>
+  * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body {
+    margin: 0;
+    padding: 20px;
+    background: #184A8C;
+    color: #1A1A1A;
+  }
+  .toolbar {
+    background: #F5C32C;
+    padding: 16px 24px;
+    border-radius: 12px;
+    border: 4px solid #F4EBD9;
+    max-width: 900px;
+    margin: 0 auto 24px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+  }
+  .toolbar h1 { margin: 0; font-size: 20px; color: #0B2242; text-transform: uppercase; }
+  .toolbar p { margin: 4px 0 0; font-size: 13px; color: #0B2242; font-weight: 600; }
+  .btn-print {
+    background: #0B2242;
+    color: #F5C32C;
+    border: none;
+    padding: 12px 22px;
+    font-size: 15px;
+    font-weight: 900;
+    border-radius: 8px;
+    cursor: pointer;
+    text-transform: uppercase;
+  }
+  .btn-print:hover { background: #143666; }
+
+  .sheets-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+
+  /* ЛИСТ А4 (9 КАРТОЧЕК НА ЛИСТ) */
+  .a4-page {
+    width: 210mm;
+    height: 296mm;
+    background: #FFFFFF;
+    padding: 8mm;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 4mm;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.5);
+    page-break-after: always;
+    break-after: page;
+  }
+
+  /* ДИЗАЙН ОДНОЙ ПЕЧАТНОЙ КАРТОЧКИ */
+  .p-card {
+    border: 2.5px dashed #888;
+    border-radius: 8px;
+    padding: 3mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: #F4EBD9;
+    position: relative;
+    overflow: hidden;
+  }
+  .card-inner {
+    border: 3px solid #184A8C;
+    border-radius: 6px;
+    height: 100%;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: #FFFDF8;
+  }
+  .card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #184A8C;
+    color: #F5C32C;
+    padding: 5px 8px;
+    border-radius: 4px;
+    font-weight: 900;
+  }
+  .cat-name { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .code-badge {
+    background: #F5C32C;
+    color: #0B2242;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 900;
+  }
+  .card-body {
+    font-size: 13.5px;
+    line-height: 1.35;
+    font-weight: 600;
+    color: #1A1A1A;
+    text-align: center;
+    margin: auto 0;
+    padding: 6px 2px;
+  }
+  .card-footer {
+    border-top: 2px solid #F5C32C;
+    padding-top: 4px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    font-weight: 900;
+    color: #184A8C;
+    text-transform: uppercase;
+  }
+
+  /* СПЕЦИАЛЬНЫЙ ЦВЕТ ДЛЯ КАРТ ДЕЙСТВИЙ (A) */
+  .card-action .card-inner { border-color: #C83E37; background: #FFF5F5; }
+  .card-action .card-top { background: #C83E37; color: #FFFFFF; }
+  .card-action .card-footer { border-color: #C83E37; color: #C83E37; }
+
+  @media print {
+    body { background: none; padding: 0; }
+    .toolbar { display: none; }
+    .sheets-container { gap: 0; }
+    .a4-page { box-shadow: none; margin: 0; border: none; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <div>
+    <h1>VAULT-TEC: Генератор колоды для печати</h1>
+    <p id="summaryText">Подготовка 188 карточек (21 лист А4 • 9 карт на лист)...</p>
+  </div>
+  <button class="btn-print" onclick="window.print()">🖨️ Печать / Сохранить в PDF</button>
+</div>
+
+<div class="sheets-container" id="sheets"></div>
+
+<script>
+const CAT_TITLES = {
+  B: "Биология",
+  P: "Профессия",
+  H: "Хобби / Навык",
+  M: "Здоровье",
+  I: "Багаж / Вещь",
+  F: "Факт / Черта",
+  A: "Особое условие"
+};
+
+function buildAllCards() {
+  const all = [];
+  ['B', 'P', 'H', 'M', 'I', 'F'].forEach(cat => {
+    CARDS_DB[cat].forEach(c => {
+      all.push({ cat, title: CAT_TITLES[cat], code: c.code, text: c.text });
+    });
+  });
+  ACTION_CARDS.forEach(a => {
+    all.push({ cat: 'A', title: CAT_TITLES.A, code: a.code, text: a.text });
+  });
+  return all;
+}
+
+function renderSheets() {
+  const cards = buildAllCards();
+  const container = document.getElementById('sheets');
+  const perPage = 9;
+  const totalPages = Math.ceil(cards.length / perPage);
+
+  document.getElementById('summaryText').textContent =
+    `Готово к печати: ${cards.length} карточек на ${totalPages} листах А4 (включите «Фоновую графику» в настройках печати).`;
+
+  for (let p = 0; p < totalPages; p++) {
+    const page = document.createElement('div');
+    page.className = 'a4-page';
+    const slice = cards.slice(p * perPage, (p + 1) * perPage);
+
+    slice.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'p-card' + (item.cat === 'A' ? ' card-action' : '');
+      card.innerHTML = `
+        <div class="card-inner">
+          <div class="card-top">
+            <span class="cat-name">${item.title}</span>
+            <span class="code-badge">${item.code}</span>
+          </div>
+          <div class="card-body">${item.text}</div>
+          <div class="card-footer">
+            <span>VAULT-TEC SHELTER</span>
+            <span>КОД: ${item.code}</span>
+          </div>
+        </div>
+      `;
+      page.appendChild(card);
+    });
+    container.appendChild(page);
+  }
+}
+
+renderSheets();
+</script>
+</body>
+</html>

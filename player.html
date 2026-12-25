@@ -1,0 +1,229 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>PIP-BOY: Пульт Игрока</title>
+<script src="cards.js"></script>
+<style>
+  :root {
+    --vt-blue: #184A8C;
+    --vt-dark: #0B2242;
+    --vt-yellow: #F5C32C;
+    --vt-cream: #F4EBD9;
+    --vt-red: #C83E37;
+    --vt-ink: #1A1A1A;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body {
+    background: var(--vt-dark);
+    color: var(--vt-cream);
+    margin: 0;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+  .box {
+    background: var(--vt-blue);
+    border: 4px solid var(--vt-yellow);
+    border-radius: 16px;
+    padding: 18px;
+    width: 100%;
+    max-width: 420px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+  }
+  h1 { margin: 0 0 12px; font-size: 20px; text-align: center; color: var(--vt-yellow); text-transform: uppercase; }
+  input {
+    width: 100%;
+    padding: 14px;
+    font-size: 18px;
+    font-weight: bold;
+    border: 3px solid var(--vt-yellow);
+    border-radius: 10px;
+    background: var(--vt-cream);
+    color: var(--vt-ink);
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  .btn {
+    width: 100%;
+    padding: 14px;
+    background: var(--vt-yellow);
+    color: var(--vt-dark);
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 900;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .status-msg { text-align: center; font-size: 13px; margin-top: 10px; min-height: 20px; color: #A5D6A7; font-weight: bold; }
+  .opened-list { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .card-item { background: var(--vt-cream); color: var(--vt-ink); padding: 10px; border-radius: 8px; border-left: 5px solid var(--vt-yellow); font-size: 13px; }
+  .card-item b { color: var(--vt-blue); }
+</style>
+</head>
+<body>
+
+<div class="box" id="loginScreen">
+  <h1>Терминал Жителя</h1>
+  <div id="connStatus" style="text-align:center; font-size:12px; color:#F5C32C; margin-bottom:10px;">Подключение к сети Vault-Tec...</div>
+  <input type="text" id="roomInput" placeholder="Код комнаты (4 цифры)" maxlength="4" inputmode="numeric">
+  <input type="text" id="nameInput" placeholder="Ваше имя (например, Макс)" maxlength="14">
+  <button class="btn" id="joinBtn" onclick="joinGame()">Войти в Бункер</button>
+</div>
+
+<div class="box" id="gameScreen" style="display:none;">
+  <h1 id="playerTitle">Житель</h1>
+  <p style="font-size:13px; text-align:center; margin:0 0 10px;">Введите код с печатной карточки (например, <b>P-01</b>, <b>I-05</b> или <b>A-02</b>):</p>
+  <input type="text" id="cardCodeInput" placeholder="КОД КАРТЫ (B-01)" maxlength="5" style="text-transform:uppercase;">
+  <button class="btn" onclick="sendCard()">Вскрыть на экране ТВ</button>
+  <div class="status-msg" id="statusMsg"></div>
+
+  <div id="votePanel" style="display:none; margin-top:14px; background:#0B2242; padding:12px; border-radius:10px; border:2px solid #C83E37;">
+    <div style="color:#FF8A80; font-weight:900; text-align:center; margin-bottom:8px; text-transform:uppercase;">🗳️ Голосование на выбывание</div>
+    <div id="voteButtons" style="display:flex; flex-direction:column; gap:8px;"></div>
+  </div>
+
+  <div class="opened-list" id="openedList"></div>
+</div>
+
+<script>
+let db = null;
+let roomCode = '';
+let playerName = '';
+let playerId = localStorage.getItem('vt_player_id') || ('p_' + Math.random().toString(36).substr(2, 7));
+localStorage.setItem('vt_player_id', playerId);
+
+const params = new URLSearchParams(window.location.search);
+if (params.get('room')) document.getElementById('roomInput').value = params.get('room');
+
+// Безопасная загрузка Firebase без обрезки ссылок
+function initNetwork() {
+  const statusEl = document.getElementById('connStatus');
+  if (typeof FIREBASE_CONFIG === 'undefined' || !FIREBASE_CONFIG.databaseURL || FIREBASE_CONFIG.databaseURL.includes('ВАШ_ПРОЕКТ')) {
+    statusEl.style.color = '#FF8A80';
+    statusEl.textContent = '⚠️ Ошибка: не заполнены ключи Firebase в файле cards.js!';
+    return;
+  }
+  const host = ['www', 'gstatic', 'com'].join('.');
+  const base = 'https://' + host + '/firebasejs/9.22.2/';
+  const s1 = document.createElement('script');
+  s1.src = base + 'firebase-app-compat.js';
+  s1.onload = () => {
+    const s2 = document.createElement('script');
+    s2.src = base + 'firebase-database-compat.js';
+    s2.onload = () => {
+      firebase.initializeApp(FIREBASE_CONFIG);
+      db = firebase.database();
+      statusEl.style.color = '#A5D6A7';
+      statusEl.textContent = '✅ Связь с Убежищем установлена';
+    };
+    document.head.appendChild(s2);
+  };
+  s1.onerror = () => {
+    statusEl.style.color = '#FF8A80';
+    statusEl.textContent = '⚠️ Нет доступа к серверу Google Firebase (проверьте интернет)';
+  };
+  document.head.appendChild(s1);
+}
+initNetwork();
+
+function joinGame() {
+  if (!db) {
+    alert('Сеть ещё не подключена! Посмотрите на статус сверху экрана.');
+    return;
+  }
+  roomCode = document.getElementById('roomInput').value.trim();
+  playerName = document.getElementById('nameInput').value.trim();
+  if (roomCode.length < 4 || !playerName) {
+    alert('Введите 4-значный код комнаты с экрана ТВ и ваше имя!');
+    return;
+  }
+
+  const pRef = db.ref('rooms/' + roomCode + '/players/' + playerId);
+  pRef.update({ name: playerName, kicked: false }).then(() => {
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('gameScreen').style.display = 'block';
+    document.getElementById('playerTitle').textContent = playerName + ' (Комната ' + roomCode + ')';
+
+    pRef.child('cards').on('value', snap => renderMyCards(snap.val() || {}));
+    listenVoting();
+  }).catch(err => {
+    alert('Ошибка базы данных Firebase: ' + err.message);
+  });
+}
+
+function listenVoting() {
+  db.ref('rooms/' + roomCode + '/voting').on('value', vSnap => {
+    const v = vSnap.val();
+    const panel = document.getElementById('votePanel');
+    const btns = document.getElementById('voteButtons');
+    if (!v || !v.active) { panel.style.display = 'none'; return; }
+    if (v.votes && v.votes[playerId]) {
+      panel.style.display = 'block';
+      btns.innerHTML = '<div style="text-align:center; color:#A5D6A7; font-size:13px; font-weight:bold;">✅ Ваш голос принят! Ждём остальных...</div>';
+      return;
+    }
+    db.ref('rooms/' + roomCode + '/players').once('value', pSnap => {
+      const players = pSnap.val() || {};
+      if (players[playerId] && players[playerId].kicked) { panel.style.display = 'none'; return; }
+      panel.style.display = 'block';
+      btns.innerHTML = '';
+      Object.entries(players).forEach(([id, p]) => {
+        if (!p.kicked && id !== playerId) {
+          const b = document.createElement('button');
+          b.className = 'btn';
+          b.style.background = '#C83E37';
+          b.style.color = '#FFF';
+          b.textContent = 'Против: ' + p.name;
+          b.onclick = () => db.ref('rooms/' + roomCode + '/voting/votes/' + playerId).set(id);
+          btns.appendChild(b);
+        }
+      });
+    });
+  });
+}
+
+function sendCard() {
+  const raw = document.getElementById('cardCodeInput').value.trim().toUpperCase();
+  if (!raw.includes('-')) { showErr('Формат кода: БУКВА-ЦИФРА (напр. P-01)'); return; }
+  const cat = raw.split('-')[0];
+  const pRef = db.ref('rooms/' + roomCode + '/players/' + playerId);
+
+  if (cat === 'A') {
+    const act = ACTION_CARDS.find(x => x.code === raw);
+    if (!act) { showErr('Особая карта не найдена (A-01..A-08)'); return; }
+    db.ref('rooms/' + roomCode + '/lastAction').set({ player: playerName, text: act.text, time: Date.now() });
+    showOk('Карта действия ' + raw + ' отправлена на ТВ!');
+    document.getElementById('cardCodeInput').value = '';
+    return;
+  }
+
+  if (!CARDS_DB[cat]) { showErr('Неверная буква категории (B, P, H, M, I, F, A)'); return; }
+  const card = CARDS_DB[cat].find(c => c.code === raw);
+  if (!card) { showErr('Карта не найдена (доступны 01–30)'); return; }
+
+  if (cat === 'I') pRef.child('cards/I/' + raw).set(card);
+  else pRef.child('cards/' + cat).set(card);
+
+  showOk('Карта ' + raw + ' открыта на экране ТВ!');
+  document.getElementById('cardCodeInput').value = '';
+}
+
+function showErr(t) { const m = document.getElementById('statusMsg'); m.style.color = '#FF8A80'; m.textContent = t; }
+function showOk(t) { const m = document.getElementById('statusMsg'); m.style.color = '#A5D6A7'; m.textContent = t; }
+
+function renderMyCards(c) {
+  const list = document.getElementById('openedList');
+  list.innerHTML = '<div style="font-size:12px; color:#F5C32C; font-weight:bold;">Ваши вскрытые карты:</div>';
+  ['B','P','H','M','F'].forEach(k => {
+    if (c[k]) list.innerHTML += `<div class="card-item"><b>[${c[k].code}]</b> ${c[k].text}</div>`;
+  });
+  if (c.I) Object.values(c.I).forEach(item => { list.innerHTML += `<div class="card-item"><b>[${item.code}]</b> ${item.text}</div>`; });
+}
+</script>
+</body>
+</html>
